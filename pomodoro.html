@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --work: #e94560;
+    --short-break: #4ecca3;
+    --long-break: #3498db;
+    --text: #eee;
+    --muted: #888;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    padding: 2rem;
+    max-width: 420px;
+    width: 100%;
+  }
+
+  h1 {
+    font-size: 1.6rem;
+    font-weight: 500;
+    margin-bottom: 1.5rem;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  /* -------- mode tabs -------- */
+  .modes {
+    display: flex;
+    gap: 6px;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 5px;
+    margin-bottom: 2rem;
+  }
+
+  .modes button {
+    flex: 1;
+    padding: 10px 6px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.25s;
+    white-space: nowrap;
+  }
+
+  .modes button.active[data-mode="work"]     { background: var(--work); color: #fff; }
+  .modes button.active[data-mode="short"]    { background: var(--short-break); color: #111; }
+  .modes button.active[data-mode="long"]     { background: var(--long-break); color: #fff; }
+
+  /* -------- circular timer -------- */
+  .timer-ring {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto 1.5rem;
+  }
+
+  .timer-ring svg {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .track-circle {
+    fill: none;
+    stroke: var(--surface);
+    stroke-width: 8;
+  }
+
+  .progress-circle {
+    fill: none;
+    stroke: var(--work);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear, stroke 0.5s;
+  }
+
+  .progress-circle.break-short { stroke: var(--short-break); }
+  .progress-circle.break-long  { stroke: var(--long-break); }
+
+  .time-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .time {
+    font-size: 3.8rem;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+
+  .label {
+    font-size: 0.9rem;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* -------- controls -------- */
+  .controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.25s;
+  }
+
+  .btn:active { transform: scale(0.92); }
+
+  .btn-play {
+    width: 64px;
+    height: 64px;
+    font-size: 1.4rem;
+    background: var(--work);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-play.running { background: #555; }
+
+  .btn-reset {
+    width: 44px;
+    height: 44px;
+    font-size: 1rem;
+    background: transparent;
+    color: var(--muted);
+    border: 2px solid #444;
+  }
+
+  .btn-reset:hover { border-color: #888; color: #fff; }
+
+  .btn-skip {
+    width: 44px;
+    height: 44px;
+    font-size: 1rem;
+    background: transparent;
+    color: var(--muted);
+    border: 2px solid #444;
+  }
+
+  .btn-skip:hover { border-color: #888; color: #fff; }
+
+  /* -------- session dots -------- */
+  .sessions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 1rem;
+  }
+
+  .session-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--surface);
+    transition: background 0.3s;
+  }
+
+  .session-dot.done { background: var(--work); }
+
+  /* -------- settings -------- */
+  .settings-toggle {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 1.2rem;
+    cursor: pointer;
+    margin-top: 1.5rem;
+    transition: color 0.2s;
+  }
+
+  .settings-toggle:hover { color: #fff; }
+
+  .settings {
+    display: none;
+    margin-top: 1rem;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 1rem 1.2rem;
+    text-align: left;
+  }
+
+  .settings.open { display: block; }
+
+  .setting-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.7rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+
+  .setting-row:last-child { margin-bottom: 0; }
+
+  .setting-row input {
+    width: 60px;
+    padding: 4px 8px;
+    border: 1px solid #444;
+    border-radius: 6px;
+    background: var(--bg);
+    color: #fff;
+    font-size: 0.9rem;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🍅 番茄钟</h1>
+
+  <div class="modes">
+    <button data-mode="work"  class="active">专注</button>
+    <button data-mode="short">小憩</button>
+    <button data-mode="long" >长休息</button>
+  </div>
+
+  <div class="timer-ring">
+    <svg viewBox="0 0 200 200">
+      <circle class="track-circle" cx="100" cy="100" r="92"/>
+      <circle class="progress-circle" cx="100" cy="100" r="92"
+              stroke-dasharray="578.05" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display">
+      <span class="time">25:00</span>
+      <span class="label">专注中</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-reset" title="重置">↺</button>
+    <button class="btn btn-play" title="开始">▶</button>
+    <button class="btn btn-skip" title="跳过">⏭</button>
+  </div>
+
+  <div class="sessions">
+    <span class="session-dot"></span>
+    <span class="session-dot"></span>
+    <span class="session-dot"></span>
+    <span class="session-dot"></span>
+  </div>
+
+  <button class="settings-toggle" title="设置">⚙</button>
+  <div class="settings">
+    <div class="setting-row">
+      <span>专注时长 (分钟)</span>
+      <input type="number" id="set-work" value="25" min="1" max="99">
+    </div>
+    <div class="setting-row">
+      <span>小憩时长 (分钟)</span>
+      <input type="number" id="set-short" value="5" min="1" max="99">
+    </div>
+    <div class="setting-row">
+      <span>长休息时长 (分钟)</span>
+      <input type="number" id="set-long" value="15" min="1" max="99">
+    </div>
+    <div class="setting-row">
+      <span>长休息间隔</span>
+      <input type="number" id="set-interval" value="4" min="1" max="10">
+    </div>
+  </div>
+</div>
+
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 92; // ~578.05
+
+// ── state ──
+let mode = 'work';           // work | short | long
+let timerSec = 25 * 60;
+let totalSec = 25 * 60;
+let intervalId = null;
+let sessionCount = 0;        // completed work sessions in current cycle
+
+// ── settings ──
+let durations = {
+  work:  25 * 60,
+  short:  5 * 60,
+  long:  15 * 60,
+  longInterval: 4,
+};
+
+// ── DOM refs ──
+const $time      = document.querySelector('.time');
+const $label     = document.querySelector('.label');
+const $progress  = document.querySelector('.progress-circle');
+const $btnPlay   = document.querySelector('.btn-play');
+const $modeBtns  = document.querySelectorAll('.modes button');
+const $dots      = document.querySelectorAll('.session-dot');
+const $settings  = document.querySelector('.settings');
+
+// ── notification sound (Web Audio API - no file needed) ──
+function beep() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, ctx.currentTime);
+  gain.gain.setValueAtTime(0.4, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+  osc.start(ctx.currentTime);
+  osc.stop(ctx.currentTime + 0.35);
+}
+
+// ── UI update ──
+function updateDisplay() {
+  const m = Math.floor(timerSec / 60);
+  const s = timerSec % 60;
+  $time.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+
+  const pct = 1 - timerSec / totalSec;
+  $progress.setAttribute('stroke-dashoffset', CIRCUMFERENCE * pct);
+
+  // title
+  const labels = { work: '专注中', short: '小憩中', long: '长休息中' };
+  document.title = $time.textContent + ' - ' + labels[mode];
+}
+
+function setModeUI() {
+  $modeBtns.forEach(b => b.classList.remove('active'));
+  const active = document.querySelector(`[data-mode="${mode}"]`);
+  if (active) active.classList.add('active');
+
+  $progress.classList.remove('break-short', 'break-long');
+  if (mode === 'short') $progress.classList.add('break-short');
+  if (mode === 'long')  $progress.classList.add('break-long');
+
+  const labels = { work: '专注中', short: '小憩中', long: '长休息中' };
+  $label.textContent = labels[mode];
+
+  const isRunning = !!intervalId;
+  $btnPlay.style.background = isRunning ? '#555' : (mode === 'work' ? 'var(--work)' : mode === 'short' ? 'var(--short-break)' : 'var(--long-break)');
+}
+
+function updateDots() {
+  $dots.forEach((dot, i) => {
+    dot.classList.toggle('done', i < sessionCount);
+  });
+}
+
+// ── timer logic ──
+function tick() {
+  if (timerSec <= 0) {
+    clearInterval(intervalId);
+    intervalId = null;
+    beep();
+    switchMode();
+    return;
+  }
+  timerSec--;
+  updateDisplay();
+}
+
+function start() {
+  if (intervalId) return;
+  intervalId = setInterval(tick, 1000);
+  $btnPlay.innerHTML = '⏸';
+  $btnPlay.classList.add('running');
+  $btnPlay.style.background = '#555';
+}
+
+function pause() {
+  clearInterval(intervalId);
+  intervalId = null;
+  $btnPlay.innerHTML = '▶';
+  $btnPlay.classList.remove('running');
+  $btnPlay.style.background = mode === 'work' ? 'var(--work)' : mode === 'short' ? 'var(--short-break)' : 'var(--long-break)';
+}
+
+function reset() {
+  pause();
+  timerSec = durations[mode];
+  totalSec = durations[mode];
+  updateDisplay();
+}
+
+function switchMode() {
+  pause();
+
+  if (mode === 'work') {
+    sessionCount++;
+    updateDots();
+    if (sessionCount >= durations.longInterval) {
+      mode = 'long';
+      sessionCount = 0;
+      updateDots();
+    } else {
+      mode = 'short';
+    }
+  } else {
+    // was on break — go back to work
+    mode = 'work';
+  }
+
+  timerSec = durations[mode];
+  totalSec = durations[mode];
+  setModeUI();
+  updateDisplay();
+  document.title = $time.textContent + ' ⏰ 时间到！';
+  setTimeout(() => updateDisplay(), 2000);
+}
+
+// ── events ──
+$btnPlay.addEventListener('click', () => {
+  intervalId ? pause() : start();
+});
+
+document.querySelector('.btn-reset').addEventListener('click', reset);
+
+document.querySelector('.btn-skip').addEventListener('click', () => {
+  // mark current session as done, switch
+  if (mode === 'work') {
+    sessionCount++;
+    updateDots();
+    if (sessionCount >= durations.longInterval) {
+      mode = 'short'; // will flip to long in switchMode
+    }
+  }
+  pause();
+  timerSec = 0;
+  tick(); // triggers switch
+});
+
+$modeBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (intervalId) pause();
+    mode = btn.dataset.mode;
+    timerSec = durations[mode];
+    totalSec = durations[mode];
+    setModeUI();
+    updateDisplay();
+  });
+});
+
+// ── settings ──
+document.querySelector('.settings-toggle').addEventListener('click', () => {
+  $settings.classList.toggle('open');
+});
+
+['work','short','long'].forEach(type => {
+  const id = type === 'work' ? 'set-work' : type === 'short' ? 'set-short' : 'set-long';
+  document.getElementById(id).addEventListener('change', (e) => {
+    durations[type] = Math.max(1, Math.min(99, parseInt(e.target.value) || 25)) * 60;
+    if (mode === type && !intervalId) {
+      timerSec = durations[type];
+      totalSec = durations[type];
+      updateDisplay();
+    }
+  });
+});
+
+document.getElementById('set-interval').addEventListener('change', (e) => {
+  durations.longInterval = Math.max(1, Math.min(10, parseInt(e.target.value) || 4));
+});
+
+// ── init ──
+setModeUI();
+updateDisplay();
+</script>
+</body>
+</html>
